@@ -1,0 +1,433 @@
+<!DOCTYPE html> 
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quizyn</title>
+<link rel="shortcut icon" href="../assets/ings/favicon.ico" type="image/x-icon">
+   <link rel="stylesheet" href="../css/quiz.css">
+</head>
+<body>
+  <div class="loading-container"></div>
+
+  <div class="quizContainer">
+    <div class="bg"></div>
+    <div class="info"></div>
+    <div class="quiz">
+    </div>
+  </div>
+
+
+  <div class="results-container">
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tsparticles/confetti@3.0.3/tsparticles.confetti.bundle.min.js"></script>
+
+
+
+     <script>
+        console.log(window.location.href);
+        const params = new URLSearchParams(window.location.search);
+        let categoryId;
+        let difficulty;
+        let quiz = document.querySelector(".quiz")
+        let quizContainer = document.querySelector(".quizContainer")
+        let resultsContainer = document.querySelector(".results-container")
+        let loadingContainer = document.querySelector(".loading-container")
+        let info = document.querySelector(".info")
+        const apiBaseUrl = "https://opentdb.com/api.php?";
+        let amount;
+        let userAnswers = {};
+        let userScore = 0;
+        let isReviewMode = false;
+
+
+       function getParams() {
+            try {
+            if(params.has("id") && params.has("difficulty")) {
+                   categoryId = Number(params.get("id"));
+                   difficulty = params.get("difficulty").toLowerCase();
+              } 
+              else {
+                throw new Error("an error occured")
+              }
+            }
+              catch(error) {
+                console.error(error)
+              }
+        } getParams()
+
+        async function getQuestionAmount(categoryId, difficulty) {
+  const res = await fetch(`https://opentdb.com/api_count.php?category=${categoryId}`);
+  const data = await res.json();
+  console.log(data)
+
+  let available;
+
+  if (difficulty === "easy") {
+    available = data.category_question_count.total_easy_question_count;
+  } else if (difficulty === "medium") {
+    available = data.category_question_count.total_medium_question_count;
+  } else {
+    available = data.category_question_count.total_hard_question_count;
+  }
+
+  return calculateAmount(available);
+}
+
+function calculateAmount(available) {
+  if (available >= 30) {
+    return Math.floor(Math.random() * (30 - 20 + 1)) + 20;
+  }
+
+  if (available >= 15) {
+    return Math.floor(Math.random() * (available - 15 + 1)) + 15;
+  }
+
+  return available;
+}
+
+       async function fetchQuestions() {
+        try {
+          amount =  await getQuestionAmount(categoryId, difficulty)
+    console.log(amount)
+            const response = await fetch(`${apiBaseUrl}amount=${amount}&category=${categoryId}&difficulty=${difficulty}`)
+           if(!response.ok) {
+             throw new Error("Could not fetch quiz");
+           } else {
+              loadingContainer.classList.add("hide")
+              quizContainer.classList.remove("hide")
+           }
+           return await response.json();
+        }
+        catch(error) {
+            console.error(error);
+            displayLoadingAndError(error)
+        }
+        }
+
+        function displayLoadingAndError(message) {
+          loadingContainer.innerHTML = "";
+          quizContainer.classList.add("hide")
+         const loader = document.createElement("span");
+         const messageNode = document.createElement("p");
+         messageNode.textContent = message
+
+         loadingContainer.append(loader)
+         loadingContainer.append(messageNode)
+        } displayLoadingAndError()
+
+
+      async function displayQuestions() {
+        const questions = await fetchQuestions();
+        quiz.innerHTML = ""
+        console.log(questions);
+
+        if(questions.response_code !== 0) {
+          const errorMessage = document.createElement("span");
+          errorMessage.className = "error"
+          errorMessage.textContent = "An error occured. Reload the page and try again."
+          quiz.append(errorMessage)
+          return;
+        }
+
+        const questionObject = questions.results;
+
+        questionObject.forEach(question => {
+          const allOptions = [
+            ...question.incorrect_answers,
+            question.correct_answer
+          ];
+          question.shuffledOptions = shuffleArray([...allOptions]);
+        });
+
+        let currentQuestionIndex = 0;
+        const optionsCon = document.createElement("div")
+        optionsCon.classList.add("option");
+        let options = []
+
+        function renderInfo() {
+          info.innerHTML = ""
+
+            const questionsInfo = document.createElement("p");
+            const categoryInfo = document.createElement("p")
+            const textInfoCon = document.createElement("div");
+
+            questionsInfo.textContent = `Question ${currentQuestionIndex + 1}/${questionObject.length}`
+            categoryInfo.textContent = `${localStorage.getItem("selectedCategory")} — ${difficulty}`
+
+            textInfoCon.className = "text-info-con"
+
+            textInfoCon.append(questionsInfo, categoryInfo)
+            info.append(textInfoCon)
+
+ if(!isReviewMode) {
+            const submitButton= document.createElement("button");
+
+            submitButton.textContent = "Submit"
+            submitButton.className = "submit"
+
+            info.append(submitButton);
+           submitButton.addEventListener('click', () => {
+            submitQuiz(userAnswers)
+     })
+          } else {
+            const redirectBtn = document.createElement("button");
+
+            redirectBtn.textContent = "Take another quiz"
+            redirectBtn.className = "redirect"
+
+            info.append(redirectBtn);
+            
+            redirectBtn.onclick = () => {
+            location.href = "./category.html"
+    }
+          }
+ 
+        } renderInfo()
+
+
+        function renderQuestion() {
+            const questionElement = document.createElement("p")
+            questionElement.innerHTML = questionObject[currentQuestionIndex].question;
+            quiz.append(questionElement);
+        } renderQuestion()
+
+
+        function pushOptions() {
+            options = questionObject[currentQuestionIndex].shuffledOptions;
+        } pushOptions()
+         
+
+    function renderOptions() {
+  optionsCon.innerHTML = "";
+
+  options.forEach((option, index) => {
+    const optionCon = document.createElement("div");
+    optionCon.classList.add("op")
+    const optionId = `q${currentQuestionIndex}_opt${index}`;
+
+    const optionInput = document.createElement("input");
+    optionInput.type = "radio";
+    optionInput.name = `question-${currentQuestionIndex}`;
+    optionInput.id = optionId;
+
+    const optionLabel = document.createElement("label");
+    optionLabel.setAttribute("for", optionId);
+    optionLabel.innerHTML = `
+      <span class="option-letter">${String.fromCharCode(65 + index)}</span>
+      <span class="option-text">${decodeHTML(option)}</span>
+    `;
+
+    const savedAnswer = userAnswers[currentQuestionIndex];
+    if (
+      savedAnswer &&
+      decodeHTML(savedAnswer).trim() === decodeHTML(option).trim()
+    ) {
+      optionInput.checked = true;
+    }
+
+    optionInput.addEventListener("change", () => {
+      if (isReviewMode) return;
+      userAnswers[currentQuestionIndex] = option;
+    });
+
+    if (isReviewMode) {
+  optionInput.disabled = true;
+
+  const userAnswer = userAnswers[currentQuestionIndex]
+    ? decodeHTML(userAnswers[currentQuestionIndex]).trim()
+    : null;
+
+  const correctAnswer = decodeHTML(
+    questionObject[currentQuestionIndex].correct_answer
+  ).trim();
+
+  const currentOption = decodeHTML(option).trim();
+
+  if (currentOption === correctAnswer) {
+    optionCon.classList.add("review", "correct");
+  }
+
+  if (userAnswer && currentOption === userAnswer && userAnswer !== correctAnswer) {
+    optionCon.classList.add("review", "wrong");
+  }
+}
+
+    optionCon.append(optionInput, optionLabel);
+    optionsCon.append(optionCon);
+  });
+
+  quiz.append(optionsCon);
+}
+
+    renderOptions();
+
+     function renderButtons() {
+             const prevButton = document.createElement("button");
+             const nextButton = document.createElement("button");
+             const buttonsCon = document.createElement("div");
+            buttonsCon.classList.add("buttons-con")
+            buttonsCon.append(prevButton)
+            buttonsCon.append(nextButton)
+
+     prevButton.textContent = "prev"
+     nextButton.textContent = "next"
+
+     function updateNavigationButtons() {
+    prevButton.disabled = currentQuestionIndex === 0;
+    nextButton.disabled = currentQuestionIndex === questionObject.length - 1;
+} updateNavigationButtons()
+
+   
+      prevButton.addEventListener('click', () => {
+          currentQuestionIndex -= 1;
+            quiz.innerHTML = ""
+            renderQuestion();
+            pushOptions()
+            renderOptions()
+            buttonsCon.innerHTML = ""
+            renderButtons()
+            renderInfo()
+            updateNavigationButtons()
+     })
+
+     nextButton.addEventListener('click', () => {
+            currentQuestionIndex += 1;
+            quiz.innerHTML = ""
+            renderQuestion();
+            pushOptions();
+            renderOptions()
+            buttonsCon.innerHTML = ""
+            renderButtons()
+            renderInfo()
+            updateNavigationButtons()
+     })
+
+     quiz.append(buttonsCon);
+         } renderButtons();
+
+
+ function submitQuiz(quizAnswers) {
+  blastConfetti()
+  userScore = 0;
+
+  for (let i = 0; i < questionObject.length; i++) {
+    if (!quizAnswers[i]) continue;
+
+    const userAnswer = decodeHTML(quizAnswers[i]).trim();
+    const correctAnswer = decodeHTML(
+      questionObject[i].correct_answer
+    ).trim();
+
+    if (userAnswer === correctAnswer) {
+      userScore++;
+    }
+  }
+
+   quizContainer.classList.add("hide");
+   resultsContainer.classList.add("show");
+
+    const celebration = document.createElement("h2")
+    const score = document.createElement("p")
+    const redirectBtn = document.createElement("button");
+    const revealAnswersBtn = document.createElement("button");
+
+    celebration.textContent = "Yay! you completed the quiz!!"
+    score.innerHTML = `You scored <span>${userScore}/${questionObject.length}</span>`
+    redirectBtn.textContent = "Take another quiz"
+    revealAnswersBtn.textContent = "Reveal Answers"
+    redirectBtn.className = "redirect"
+    revealAnswersBtn.className = "reveal"
+
+    resultsContainer.append(celebration, score, redirectBtn, revealAnswersBtn)
+
+    redirectBtn.onclick = () => {
+      location.href = "./category.html"
+    }
+    revealAnswersBtn.onclick = () => {
+      revealAnswers(quizAnswers);
+    }
+}
+
+
+function revealAnswers(quizAnswers) {
+  isReviewMode = true;
+
+  quizContainer.classList.remove("hide");
+  resultsContainer.classList.remove("show");
+
+  currentQuestionIndex = 0;
+  quiz.innerHTML = "";
+
+  renderInfo()
+  renderQuestion();
+  pushOptions();
+  renderOptions();
+  renderButtons();
+}
+
+
+function shuffleArray(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+    }
+
+function decodeHTML(htmlString) {
+    const textarea = document.createElement("textarea");
+    textarea.innerHTML = htmlString;
+    return textarea.value;
+}
+
+    displayQuestions();
+
+    
+const blastConfetti = () =>{
+    const count = 200,
+  defaults = {
+    origin: { y: 0.7 },
+  };
+
+function fire(particleRatio, opts) {
+  confetti(
+    Object.assign({}, defaults, opts, {
+      particleCount: Math.floor(count * particleRatio),
+    })
+  );
+}
+
+fire(0.25, {
+  spread: 26,
+  startVelocity: 55,
+});
+
+fire(0.2, {
+  spread: 60,
+});
+
+fire(0.35, {
+  spread: 100,
+  decay: 0.91,
+  scalar: 0.8,
+});
+
+fire(0.1, {
+  spread: 120,
+  startVelocity: 25,
+  decay: 0.92,
+  scalar: 1.2,
+});
+
+fire(0.1, {
+  spread: 120,
+  startVelocity: 45,
+});
+}
+    </script>
+</body>
+</html>

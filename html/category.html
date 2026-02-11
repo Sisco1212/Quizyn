@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quizyn</title>
+<link rel="shortcut icon" href="../assets/ings/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="../css/category.css">
+</head>
+<body>
+    
+    <a href="../index.html" class="bk">&#8592;</a>
+    <section class="categories-container">
+        <div class="loading-container"></div>
+        <div data-active class="category-select">
+            <h1>Select Category</h1>
+            <ul class="categories"></ul>
+        </div>
+        <div class="difficulty">
+            <h1>Select Difficulty</h1>
+            <select name="difficulty">
+                <option value="easy" selected>Easy</option>
+                <option value="medium">Medium</option>
+                <option value="Hard">Hard</option>
+            </select>
+
+            <button>Start Quiz</button>
+        </div>
+    </section>
+
+
+
+
+    <script type="text/javascript">
+        const categoriesList = document.querySelector('.categories');
+        let loadingContainer = document.querySelector(".loading-container");
+        let categorySelect = document.querySelector(".category-select");
+    
+    
+    async function fetchCategories() {
+    try {
+
+        const response = await fetch('https://opentdb.com/api_category.php')
+        if (!response.ok) {
+            throw new Error('Network response was not ok');
+        } else {
+            delete loadingContainer.dataset.active
+       categorySelect.dataset.active = true;
+        }
+        return await response.json();
+    }
+    catch (error) {
+        console.error('Error fetching categories:', error);
+        displayLoadingAndError(error)
+    }
+}
+
+function displayLoadingAndError(message) {
+          loadingContainer.innerHTML = "";
+       delete categorySelect.dataset.active
+       loadingContainer.dataset.active = true;
+         const loader = document.createElement("span");
+         const messageNode = document.createElement("p");
+         messageNode.textContent = message
+
+         loadingContainer.append(loader)
+         loadingContainer.append(messageNode)
+        } displayLoadingAndError()
+
+async function displayCategories() {
+
+    const categories = await fetchCategories();
+    console.log(categories);
+
+    const groupIcons = {
+    entertainment: '🎬',
+    science: '🧪',
+    history: '📜',
+    art: '🎨',
+    sports: '🏆',
+    world: '🌍',
+    general: ''
+};
+
+  let selectedCategory;
+  let selectedDifficulty;
+  const difficultySelect = document.querySelector('select[name="difficulty"]');
+  const startButton = difficultySelect.closest("div").querySelector("button");
+
+  localStorage.setItem("Selected Difficulty", difficultySelect.value)
+    difficultySelect.addEventListener('change', (e) => {
+        selectedDifficulty = e.target.value;
+        localStorage.setItem("Selected Difficulty", selectedDifficulty);
+    })
+
+
+    startButton.onclick = () => {
+     location.href = `quiz.html?id=${selectedCategory}&difficulty=${difficultySelect.value.toLowerCase()}`;
+
+    }
+  
+    for (let i = 0; i < categories.trivia_categories.length; i++) {
+        const {id, name:category} = categories.trivia_categories[i];
+
+        const li = document.createElement('li');
+        const group = getCategoryGroup(category);
+        li.dataset.group = group;
+        li.classList.add('category-item');
+        const a = document.createElement('a');
+        const icon = getIcon(category, group);
+        a.innerHTML = `
+        <span class="icon">${icon}</span>
+        <span class="label">${category}</span>`;
+        li.appendChild(a);
+        li.onclick = () => {
+            selectedCategory = id;
+            console.log('Selected Category ID:', selectedCategory);
+            console.log("Selected category name: ", category)
+            localStorage.setItem('selectedCategory', category);
+           delete li.closest("div").dataset.active
+            li.closest("section").querySelector(".difficulty").dataset.active = true;
+        }
+        categoriesList.appendChild(li);
+        
+    }
+
+    function getCategoryGroup(name) {
+    if (name.startsWith('Entertainment')) return 'entertainment';
+    if (name.startsWith('Science')) return 'science';
+    if (['History', 'Politics', 'Mythology'].includes(name)) return 'history';
+    if (['Art', 'Celebrities', 'Comics'].some(k => name.includes(k))) return 'art';
+    if (name === 'Sports') return 'sports';
+    if (['Animals', 'Vehicles', 'Geography'].includes(name)) return 'world';
+
+    return 'general';
+}
+
+function getIcon(name, group) {
+    if (name.includes('Computer')) return '💻';
+    if (name.includes('Mathematics')) return '➗';
+    if (name.includes('Anime')) return '🍥';
+    if (name.includes('Music')) return '🎵';
+    if (name.includes('Film')) return '🎥';
+    if (name.includes('Book')) return '📚';
+    if (name.includes('Game')) return '🎮';
+    if (name.includes('Celebrities')) return '🌟';
+    if (name.includes('Animals')) return '🐾';
+    if (name.includes('Vehicles')) return '🚗';
+    if (name.includes('Comics')) return '🦸';
+
+    return groupIcons[group] || '';
+}
+
+}
+
+displayCategories();
+
+    </script>
+</body>
+</html>
